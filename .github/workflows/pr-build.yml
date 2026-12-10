@@ -34,6 +34,15 @@ jobs:
       - name: Run tests and generate coverage
         run: uv run --locked pytest -v --cov=stibe --cov-report=term-missing --cov-report=xml
 
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          flags: unittests
+          fail_ci_if_error: true
+          verbose: true
+
       - name: Build package
         run: uv build --python 3.14
 
