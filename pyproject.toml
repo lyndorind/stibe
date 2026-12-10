@@ -1,6 +1,6 @@
 [project]
 name = "stibe"
-version = "0.1.0"
+version = "0.1.1"
 description = "REST API service for CI/CD laboratory work"
 readme = "README.md"
 keywords = ["rest-api", "fastapi", "ci-cd"]
