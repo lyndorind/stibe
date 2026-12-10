@@ -1,7 +1,7 @@
 from importlib.metadata import version
-from fastapi import FastAPI
-import uvicorn
 
+import uvicorn
+from fastapi import FastAPI
 
 __version__ = version("stibe")
 
