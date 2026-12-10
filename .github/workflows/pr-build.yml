@@ -43,6 +43,26 @@ jobs:
           fail_ci_if_error: true
           verbose: true
 
+      - name: Export dependencies for Snyk
+        run: |
+          uv export --locked --no-hashes --no-emit-project -o requirements.txt
+          uv pip install pip
+
+      - name: Install Snyk CLI
+        uses: snyk/actions/setup@master
+
+      - name: Snyk dependency scan
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          result=0
+          snyk test --file=requirements.txt --package-manager=pip --command=.venv/bin/python || result=$?
+          if [ "$result" -eq 1 ]; then
+            echo "::warning::Snyk detected vulnerabilities"
+          elif [ "$result" -ne 0 ]; then
+            exit "$result"
+          fi
+
       - name: Build package
         run: uv build --python 3.14
 
