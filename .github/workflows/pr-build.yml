@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
         
       - name: Install uv
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9
@@ -24,6 +26,49 @@ jobs:
 
       - name: Install Python
         run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run Ruff linter
+        run: uv run --locked ruff check .
+
+      - name: Run tests and generate coverage
+        run: uv run --locked pytest -v --cov=stibe --cov-report=term-missing --cov-report=xml --cov-fail-under=100
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          flags: unittests
+          fail_ci_if_error: true
+          verbose: true
+
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+      - name: Export dependencies for Snyk
+        run: |
+          uv export --locked --no-hashes --no-emit-project -o requirements.txt
+          uv pip install pip
+
+      - name: Install Snyk CLI
+        uses: snyk/actions/setup@master
+
+      - name: Snyk dependency scan
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          result=0
+          snyk test --file=requirements.txt --package-manager=pip --command=.venv/bin/python || result=$?
+          if [ "$result" -eq 1 ]; then
+            echo "::warning::Snyk detected vulnerabilities"
+          elif [ "$result" -ne 0 ]; then
+            exit "$result"
+          fi
 
       - name: Build package
         run: uv build --python 3.14
