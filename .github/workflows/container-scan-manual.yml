@@ -1,0 +1,23 @@
+
+name: Manual Container Security Scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Docker image version"
+        required: true
+        default: "latest"
+        type: string
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  scan:
+    uses: ./.github/workflows/container-scan.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets: inherit
