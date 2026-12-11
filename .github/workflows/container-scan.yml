@@ -1,0 +1,99 @@
+
+name: Container Security Scan
+
+on:
+  schedule:
+    - cron: "15 16 * * *"
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+
+    env:
+      IMAGE: lyndorind/stibe:${{ inputs.version || 'latest' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Pull Docker image
+        run: docker pull "$IMAGE"
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE }}
+          format: sarif
+          output: trivy.sarif
+          exit-code: "0"
+
+      - name: Scan image with Snyk
+        uses: snyk/actions/docker@master
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          image: ${{ env.IMAGE }}
+          args: --file=Dockerfile
+          sarif: true
+
+      - name: Scan image with Grype
+        uses: anchore/scan-action@v7
+        with:
+          image: ${{ env.IMAGE }}
+          fail-build: false
+          output-format: sarif
+          output-file: grype.sarif
+
+      - name: Upload SARIF reports as artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: container-security-reports
+          path: |
+            trivy.sarif
+            snyk.sarif
+            grype.sarif
+          if-no-files-found: error
+
+      - name: Compare scan results
+        run: |
+          echo "## Container security scan" >> "$GITHUB_STEP_SUMMARY"
+          echo "Image: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Scanner | SARIF findings |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | ---: |" >> "$GITHUB_STEP_SUMMARY"
+
+          for scanner in trivy snyk grype; do
+            jq -e '.runs | type == "array"' "$scanner.sarif" > /dev/null
+            count=$(jq '[.runs[].results[]?] | length' "$scanner.sarif")
+            echo "$scanner: $count findings"
+            echo "| $scanner | $count |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload Trivy SARIF
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
+
+      - name: Upload Snyk SARIF
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: snyk.sarif
+          category: snyk
+
+      - name: Upload Grype SARIF
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: grype.sarif
+          category: grype

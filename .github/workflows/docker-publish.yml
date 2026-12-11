@@ -1,0 +1,89 @@
+
+name: Docker Publish
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Determine image version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${INPUT_VERSION:-$RELEASE_TAG}"
+          VERSION="${VERSION#v}"
+          test -n "$VERSION"
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push Docker image
+        id: docker_build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            lyndorind/stibe:${{ steps.version.outputs.value }}
+            lyndorind/stibe:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v4.1.0
+
+      - name: Sign Docker image
+        env:
+          DIGEST: ${{ steps.docker_build.outputs.digest }}
+        run: |
+          cosign sign --yes "lyndorind/stibe@$DIGEST"
+
+      - name: Verify Docker image signature
+        env:
+          DIGEST: ${{ steps.docker_build.outputs.digest }}
+          REF: ${{ github.ref }}
+        run: |
+          cosign verify \
+            --certificate-identity "https://github.com/lyndorind/stibe/.github/workflows/docker-publish.yml@$REF" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "lyndorind/stibe@$DIGEST"
+
+      - name: Send Slack notification
+        if: always()
+        uses: slackapi/slack-github-action@v4.1.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          errors: true
+          payload: |
+            text: |
+              STIBE Docker Publish
+              Status: ${{ job.status }}
+              Version: ${{ steps.version.outputs.value }}
+              Image: lyndorind/stibe
+              Workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
