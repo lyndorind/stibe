@@ -86,10 +86,25 @@ jobs:
           sarif_file: trivy.sarif
           category: trivy
 
+
+      - name: Normalize Snyk SARIF
+        run: |
+          jq 'walk(
+            if type == "object" then
+              if has("security-severity") and
+                (."security-severity" == null or
+                 ."security-severity" == "null")
+              then del(."security-severity")
+              else .
+              end
+            else .
+            end
+          )' snyk.sarif > snyk-fixed.sarif
+
       - name: Upload Snyk SARIF
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: snyk.sarif
+          sarif_file: snyk-fixed.sarif
           category: snyk
 
       - name: Upload Grype SARIF
