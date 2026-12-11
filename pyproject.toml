@@ -29,7 +29,7 @@ build-backend = "uv_build"
 dev = [
     "allure-pytest>=2.16.2",
     "httpx>=0.29.0",
-    "packaging==25.0",
+    "packaging==26.4",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
